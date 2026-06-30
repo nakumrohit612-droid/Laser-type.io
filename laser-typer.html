@@ -1,0 +1,938 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Laser Typer</title>
+<style>
+:root{
+  --bg:#05070d;
+  --panel:#0d1220;
+  --border:#1c2436;
+  --text:#dfe6f5;
+  --dim:#5a6a8a;
+  --accent:#4ad9ff;
+  --laser:#4ad9ff;
+  --enemy:#ff5d8f;
+  --good:#5ee08a;
+  --bad:#ff5d5d;
+  --gold:#ffd35e;
+}
+[data-theme="sunset"]{
+  --bg:#1a0e0a;
+  --panel:#231410;
+  --border:#3a2018;
+  --accent:#ff9a3c;
+  --laser:#ff9a3c;
+  --enemy:#ff4e6a;
+  --gold:#ffd35e;
+}
+[data-theme="mono"]{
+  --bg:#0a0a0a;
+  --panel:#141414;
+  --border:#262626;
+  --accent:#e6e6e6;
+  --laser:#e6e6e6;
+  --enemy:#999999;
+  --gold:#cccccc;
+}
+*{box-sizing:border-box;}
+body{
+  margin:0;
+  background:var(--bg);
+  color:var(--text);
+  font-family:'Courier New', monospace;
+  min-height:100vh;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  overflow:hidden;
+}
+#app{
+  position:relative;
+  width:900px;
+  max-width:96vw;
+  height:600px;
+  max-height:92vh;
+  background:var(--panel);
+  border:1px solid var(--border);
+  border-radius:10px;
+  overflow:hidden;
+  box-shadow:0 0 50px rgba(0,0,0,0.5);
+}
+canvas{
+  position:absolute;
+  top:0; left:0;
+  width:100%; height:100%;
+  display:block;
+}
+.screen{
+  position:absolute;
+  inset:0;
+  display:none;
+  flex-direction:column;
+  align-items:center;
+  justify-content:center;
+  gap:14px;
+  background:rgba(5,7,13,0.92);
+  padding:30px;
+  text-align:center;
+}
+.screen.active{display:flex;}
+h1{
+  font-size:34px;
+  letter-spacing:6px;
+  text-transform:uppercase;
+  margin:0;
+  color:var(--accent);
+  text-shadow:0 0 16px rgba(74,217,255,0.4);
+}
+h2{
+  margin:0;
+  letter-spacing:3px;
+  text-transform:uppercase;
+  color:var(--accent);
+  font-size:20px;
+}
+p{margin:0; color:var(--dim); font-size:13px; letter-spacing:1px;}
+button{
+  background:transparent;
+  border:1px solid var(--accent);
+  color:var(--accent);
+  font-family:inherit;
+  padding:10px 22px;
+  border-radius:5px;
+  letter-spacing:2px;
+  text-transform:uppercase;
+  font-size:13px;
+  cursor:pointer;
+}
+button:hover{background:rgba(255,255,255,0.06);}
+button.ghost{border-color:var(--border); color:var(--dim);}
+button:disabled{opacity:0.4; cursor:not-allowed;}
+.row{display:flex; gap:10px; flex-wrap:wrap; justify-content:center;}
+.menuList{display:flex; flex-direction:column; gap:10px; width:260px;}
+.panelBox{
+  width:100%;
+  max-width:560px;
+  max-height:380px;
+  overflow-y:auto;
+  text-align:left;
+  border:1px solid var(--border);
+  border-radius:6px;
+  padding:14px;
+  background:rgba(0,0,0,0.2);
+}
+.itemRow{
+  display:flex;
+  justify-content:space-between;
+  align-items:center;
+  padding:10px 4px;
+  border-bottom:1px solid var(--border);
+  gap:10px;
+}
+.itemRow:last-child{border-bottom:none;}
+.itemName{font-size:13px; color:var(--text);}
+.itemDesc{font-size:11px; color:var(--dim);}
+.itemPrice{color:var(--gold); font-size:12px; white-space:nowrap;}
+select{
+  background:transparent;
+  border:1px solid var(--border);
+  color:var(--text);
+  font-family:inherit;
+  padding:6px 10px;
+  border-radius:4px;
+}
+.settingRow{display:flex; justify-content:space-between; align-items:center; width:320px; gap:14px;}
+.achUnlocked{color:var(--good);}
+.achLocked{color:var(--dim);}
+#hud{
+  position:absolute;
+  top:10px; left:14px; right:14px;
+  display:flex;
+  justify-content:space-between;
+  font-size:12px;
+  letter-spacing:1px;
+  text-transform:uppercase;
+  color:var(--dim);
+  pointer-events:none;
+  z-index:5;
+}
+#hud .stat b{display:block; font-size:18px; color:var(--text);}
+#hud .stat{text-align:center;}
+#comboTag{
+  position:absolute;
+  bottom:70px; left:50%;
+  transform:translateX(-50%);
+  font-size:13px;
+  color:var(--gold);
+  letter-spacing:2px;
+  z-index:5;
+  pointer-events:none;
+}
+#typedDisplay{
+  position:absolute;
+  bottom:24px; left:50%;
+  transform:translateX(-50%);
+  font-size:20px;
+  letter-spacing:2px;
+  color:var(--accent);
+  min-height:26px;
+  z-index:5;
+  pointer-events:none;
+}
+#hiddenInput{position:absolute; opacity:0; pointer-events:none;}
+#pauseBtn{
+  position:absolute; top:10px; right:14px;
+  z-index:6;
+}
+.hidden{display:none !important;}
+</style>
+</head>
+<body>
+<div id="app">
+  <canvas id="bgCanvas"></canvas>
+  <canvas id="gameCanvas"></canvas>
+
+  <div id="hud" class="hidden">
+    <div class="stat">Lives<b id="hudLives">3</b></div>
+    <div class="stat">Level<b id="hudLevel">1</b></div>
+    <div class="stat">Score<b id="hudScore">0</b></div>
+    <div class="stat">WPM<b id="hudWpm">0</b></div>
+    <div class="stat">Acc<b id="hudAcc">100%</b></div>
+    <div class="stat">Time<b id="hudTime">--</b></div>
+  </div>
+  <div id="comboTag" class="hidden"></div>
+  <div id="typedDisplay" class="hidden"></div>
+  <input id="hiddenInput" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false">
+
+  <!-- MAIN MENU -->
+  <div class="screen active" id="screenMenu">
+    <h1>Laser Typer</h1>
+    <p>Type the falling words to fire your cannon</p>
+    <div class="menuList">
+      <button id="btnPlay">Play</button>
+      <button id="btnShop" class="ghost">Upgrade Shop</button>
+      <button id="btnAch" class="ghost">Achievements</button>
+      <button id="btnSettings" class="ghost">Settings</button>
+    </div>
+    <p>High Score: <span id="menuHighScore">0</span> &nbsp;|&nbsp; Coins: <span id="menuCoins">0</span></p>
+  </div>
+
+  <!-- MODE SELECT -->
+  <div class="screen" id="screenModes">
+    <h2>Select Mode</h2>
+    <div class="menuList">
+      <button id="modeClassic">Classic</button>
+      <button id="modeTime">Time Attack (60s)</button>
+      <button id="modeSurvival">Survival</button>
+      <button class="ghost" id="backFromModes">Back</button>
+    </div>
+  </div>
+
+  <!-- SHOP -->
+  <div class="screen" id="screenShop">
+    <h2>Upgrade Shop</h2>
+    <p>Coins: <span id="shopCoins">0</span></p>
+    <div class="panelBox" id="shopList"></div>
+    <button class="ghost" id="backFromShop">Back</button>
+  </div>
+
+  <!-- ACHIEVEMENTS -->
+  <div class="screen" id="screenAch">
+    <h2>Achievements</h2>
+    <div class="panelBox" id="achList"></div>
+    <button class="ghost" id="backFromAch">Back</button>
+  </div>
+
+  <!-- SETTINGS -->
+  <div class="screen" id="screenSettings">
+    <h2>Settings</h2>
+    <div class="settingRow">
+      <span>Sound</span>
+      <select id="setSound"><option value="on">On</option><option value="off">Off</option></select>
+    </div>
+    <div class="settingRow">
+      <span>Theme</span>
+      <select id="setTheme">
+        <option value="neon">Neon</option>
+        <option value="sunset">Sunset</option>
+        <option value="mono">Mono</option>
+      </select>
+    </div>
+    <div class="settingRow">
+      <span>Difficulty</span>
+      <select id="setDifficulty">
+        <option value="easy">Easy</option>
+        <option value="normal" selected>Normal</option>
+        <option value="hard">Hard</option>
+      </select>
+    </div>
+    <button class="ghost" id="backFromSettings">Back</button>
+  </div>
+
+  <!-- PAUSE -->
+  <div class="screen" id="screenPause">
+    <h2>Paused</h2>
+    <div class="menuList">
+      <button id="resumeBtn">Resume</button>
+      <button class="ghost" id="quitBtn">Quit to Menu</button>
+    </div>
+  </div>
+
+  <!-- GAME OVER -->
+  <div class="screen" id="screenOver">
+    <h2 id="overTitle">Game Over</h2>
+    <div class="row">
+      <div class="stat" style="text-align:center;"><div style="font-size:28px;color:var(--text)" id="overScore">0</div><p>Score</p></div>
+      <div class="stat" style="text-align:center;"><div style="font-size:28px;color:var(--text)" id="overWpm">0</div><p>WPM</p></div>
+      <div class="stat" style="text-align:center;"><div style="font-size:28px;color:var(--text)" id="overAcc">0%</div><p>Accuracy</p></div>
+      <div class="stat" style="text-align:center;"><div style="font-size:28px;color:var(--gold)" id="overCoins">0</div><p>Coins Earned</p></div>
+    </div>
+    <p id="overHighScore"></p>
+    <div class="menuList">
+      <button id="retryBtn">Play Again</button>
+      <button class="ghost" id="menuBtn">Main Menu</button>
+    </div>
+  </div>
+
+  <button id="pauseBtn" class="ghost hidden">Pause</button>
+</div>
+
+<script>
+(function(){
+"use strict";
+
+/* ---------- STORAGE ---------- */
+const STORE_KEY = 'laserTyper_v1';
+function loadStore(){
+  try{
+    const raw = localStorage.getItem(STORE_KEY);
+    if(raw) return JSON.parse(raw);
+  }catch(e){}
+  return {
+    highScore:0,
+    coins:0,
+    upgrades:{extraLife:0, slowFall:0, laserPower:0, coinBoost:0},
+    achievements:[],
+    settings:{sound:'on', theme:'neon', difficulty:'normal'}
+  };
+}
+function saveStore(){
+  try{ localStorage.setItem(STORE_KEY, JSON.stringify(store)); }catch(e){}
+}
+let store = loadStore();
+
+/* ---------- DOM ---------- */
+const $ = id => document.getElementById(id);
+const screens = ['screenMenu','screenModes','screenShop','screenAch','screenSettings','screenPause','screenOver'];
+function showScreen(id){
+  screens.forEach(s => $(s).classList.toggle('active', s===id));
+}
+
+const bgCanvas = $('bgCanvas');
+const gameCanvas = $('gameCanvas');
+const bgCtx = bgCanvas.getContext('2d');
+const gctx = gameCanvas.getContext('2d');
+const hiddenInput = $('hiddenInput');
+
+function resizeCanvases(){
+  const rect = $('app').getBoundingClientRect();
+  [bgCanvas, gameCanvas].forEach(c=>{
+    c.width = rect.width;
+    c.height = rect.height;
+  });
+}
+window.addEventListener('resize', resizeCanvases);
+
+/* ---------- AUDIO (synth, no files) ---------- */
+let audioCtx = null;
+function ensureAudio(){
+  if(!audioCtx){
+    try{ audioCtx = new (window.AudioContext||window.webkitAudioContext)(); }catch(e){}
+  }
+}
+function beep(freq, dur, type, vol){
+  if(store.settings.sound === 'off') return;
+  ensureAudio();
+  if(!audioCtx) return;
+  const osc = audioCtx.createOscillator();
+  const gain = audioCtx.createGain();
+  osc.type = type || 'square';
+  osc.frequency.value = freq;
+  gain.gain.value = vol || 0.06;
+  osc.connect(gain); gain.connect(audioCtx.destination);
+  osc.start();
+  gain.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + dur);
+  osc.stop(audioCtx.currentTime + dur);
+}
+const sfx = {
+  laser: () => beep(880, 0.08, 'sawtooth', 0.05),
+  explode: () => beep(140, 0.18, 'square', 0.07),
+  miss: () => beep(90, 0.25, 'sine', 0.08),
+  level: () => { beep(440,0.1,'triangle',0.08); setTimeout(()=>beep(660,0.12,'triangle',0.08),100); },
+  powerup: () => { beep(520,0.08,'sine',0.07); setTimeout(()=>beep(780,0.1,'sine',0.07),80); },
+  coin: () => beep(1000,0.06,'square',0.04)
+};
+
+/* ---------- WORD POOL ---------- */
+const WORD_POOL = ["star","comet","nova","orbit","pulse","drift","flare","cipher","photon","quasar",
+  "vector","matrix","signal","plasma","gravity","echo","void","spark","relay","beacon",
+  "shadow","ember","frost","storm","crystal","engine","mirror","cosmos","horizon","fusion",
+  "rocket","planet","galaxy","meteor","nebula","static","circuit","binary","aurora","zenith"];
+const POWER_WORDS = ["shield","slow","multi","life"];
+
+function randomWord(){
+  return WORD_POOL[Math.floor(Math.random()*WORD_POOL.length)];
+}
+
+/* ---------- ACHIEVEMENTS ---------- */
+const ACHIEVEMENTS = [
+  {id:'first_kill', name:'First Blood', desc:'Destroy your first word'},
+  {id:'combo10', name:'Combo Master', desc:'Reach a x10 combo'},
+  {id:'level5', name:'Veteran', desc:'Reach level 5'},
+  {id:'score1000', name:'High Roller', desc:'Score 1000 points in one run'},
+  {id:'survive120', name:'Survivor', desc:'Survive 2 minutes in Survival mode'},
+  {id:'accuracy100', name:'Precision', desc:'Finish a run with 100% accuracy'}
+];
+function unlockAchievement(id){
+  if(!store.achievements.includes(id)){
+    store.achievements.push(id);
+    saveStore();
+    sfx.powerup();
+  }
+}
+
+/* ---------- UPGRADES ---------- */
+const UPGRADE_DEFS = [
+  {key:'extraLife', name:'Extra Life', desc:'+1 max life (up to 3 levels)', max:3, baseCost:80},
+  {key:'slowFall', name:'Slow Fall', desc:'Enemies fall 8% slower per level (up to 3)', max:3, baseCost:60},
+  {key:'laserPower', name:'Laser Power', desc:'+10% score per level (up to 3)', max:3, baseCost:70},
+  {key:'coinBoost', name:'Coin Boost', desc:'+15% coins per level (up to 3)', max:3, baseCost:50}
+];
+function upgradeCost(def){
+  const lvl = store.upgrades[def.key] || 0;
+  return Math.round(def.baseCost * Math.pow(1.6, lvl));
+}
+
+/* ---------- GAME STATE ---------- */
+let game = null;
+
+function newGame(mode){
+  const diffMul = {easy:0.8, normal:1, hard:1.3}[store.settings.difficulty];
+  const baseLives = 3 + (store.upgrades.extraLife||0);
+  game = {
+    mode, // 'classic' | 'time' | 'survival'
+    running:true,
+    paused:false,
+    lives: baseLives,
+    maxLives: baseLives,
+    level:1,
+    score:0,
+    coinsEarned:0,
+    combo:0,
+    maxCombo:0,
+    enemies:[],
+    lasers:[],
+    particles:[],
+    typed:'',
+    totalTyped:0,
+    correctTyped:0,
+    startTime:Date.now(),
+    elapsedAtPause:0,
+    timeLimit: mode==='time' ? 60 : null,
+    spawnTimer:0,
+    spawnInterval: 1900 / diffMul,
+    fallSpeedBase: 28 * diffMul,
+    diffMul,
+    activeEffects:{slow:0, multi:0, shield:0},
+    killCount:0,
+    lastFrame:performance.now()
+  };
+  $('hudLives').textContent = game.lives;
+  $('hudLevel').textContent = game.level;
+  $('hudScore').textContent = 0;
+  $('hudWpm').textContent = 0;
+  $('hudAcc').textContent = '100%';
+  $('hudTime').textContent = game.timeLimit!==null ? game.timeLimit : '--';
+  $('hud').classList.remove('hidden');
+  $('comboTag').classList.remove('hidden');
+  $('typedDisplay').classList.remove('hidden');
+  $('pauseBtn').classList.remove('hidden');
+  showScreen(''); // hide all overlays
+  hiddenInput.value = '';
+  hiddenInput.focus();
+  resizeCanvases();
+  requestAnimationFrame(loop);
+}
+
+function spawnEnemy(){
+  const isPower = Math.random() < 0.10;
+  const word = isPower ? POWER_WORDS[Math.floor(Math.random()*POWER_WORDS.length)] : randomWord();
+  const w = gameCanvas.width;
+  const margin = 60;
+  game.enemies.push({
+    word,
+    isPower,
+    x: margin + Math.random() * (w - margin*2),
+    y: -20,
+    speed: game.fallSpeedBase * (1 + (game.level-1)*0.12) * (1 - (store.upgrades.slowFall||0)*0.08),
+    alive:true
+  });
+}
+
+function findTarget(){
+  // first enemy (lowest y closest to bottom, i.e., furthest fallen) whose word starts with typed buffer
+  if(!game.typed) return null;
+  let best = null;
+  for(const en of game.enemies){
+    if(!en.alive) continue;
+    if(en.word.startsWith(game.typed)){
+      if(!best || en.y > best.y) best = en;
+    }
+  }
+  return best;
+}
+
+function fireLaserAt(enemy){
+  const cannonX = gameCanvas.width/2;
+  const cannonY = gameCanvas.height - 18;
+  game.lasers.push({x1:cannonX, y1:cannonY, x2:enemy.x, y2:enemy.y, life:0.12});
+  sfx.laser();
+}
+
+function spawnParticles(x,y,color){
+  for(let i=0;i<14;i++){
+    const angle = Math.random()*Math.PI*2;
+    const speed = 60 + Math.random()*120;
+    game.particles.push({
+      x,y,
+      vx:Math.cos(angle)*speed,
+      vy:Math.sin(angle)*speed,
+      life:0.5+Math.random()*0.3,
+      color
+    });
+  }
+}
+
+function applyPowerEffect(word){
+  if(word === 'shield'){
+    game.activeEffects.shield = Date.now() + 8000;
+  } else if(word === 'slow'){
+    game.activeEffects.slow = Date.now() + 6000;
+  } else if(word === 'multi'){
+    game.activeEffects.multi = Date.now() + 8000;
+  } else if(word === 'life'){
+    game.lives = Math.min(game.maxLives + 2, game.lives + 1);
+    $('hudLives').textContent = game.lives;
+  }
+  sfx.powerup();
+}
+
+function destroyEnemy(enemy){
+  enemy.alive = false;
+  fireLaserAt(enemy);
+  spawnParticles(enemy.x, enemy.y, enemy.isPower ? 'var(--gold)' : 'var(--enemy)');
+  sfx.explode();
+
+  if(enemy.isPower){
+    applyPowerEffect(enemy.word);
+    return;
+  }
+
+  game.killCount++;
+  if(game.killCount === 1) unlockAchievement('first_kill');
+
+  game.combo++;
+  game.maxCombo = Math.max(game.maxCombo, game.combo);
+  if(game.combo >= 10) unlockAchievement('combo10');
+
+  const comboMul = 1 + Math.min(game.combo, 20) * 0.05;
+  const multiActive = game.activeEffects.multi > Date.now() ? 2 : 1;
+  const laserMul = 1 + (store.upgrades.laserPower||0)*0.1;
+  const points = Math.round(enemy.word.length * 10 * comboMul * multiActive * laserMul);
+  game.score += points;
+  $('hudScore').textContent = game.score;
+
+  const coinMul = 1 + (store.upgrades.coinBoost||0)*0.15;
+  game.coinsEarned += Math.round((enemy.word.length) * coinMul);
+
+  // level up every 8 kills
+  if(game.killCount % 8 === 0){
+    game.level++;
+    $('hudLevel').textContent = game.level;
+    game.spawnInterval = Math.max(550, game.spawnInterval * 0.9);
+    sfx.level();
+    if(game.level >= 5) unlockAchievement('level5');
+  }
+
+  if(game.score >= 1000) unlockAchievement('score1000');
+}
+
+function missEnemy(enemy){
+  enemy.alive = false;
+  if(game.activeEffects.shield > Date.now()){
+    // shield absorbs the hit
+  } else {
+    game.lives--;
+    $('hudLives').textContent = Math.max(0, game.lives);
+    sfx.miss();
+  }
+  game.combo = 0;
+  if(game.lives <= 0){
+    endGame(false);
+  }
+}
+
+function updateHudStats(){
+  const elapsedMs = game.paused ? game.elapsedAtPause : (Date.now() - game.startTime - game.elapsedAtPause*0);
+  const elapsedSec = (Date.now() - game.startTime)/1000;
+  const minutes = elapsedSec/60;
+  const wpm = minutes > 0 ? Math.round((game.correctTyped/5)/minutes) : 0;
+  const acc = game.totalTyped > 0 ? Math.round((game.correctTyped/game.totalTyped)*100) : 100;
+  $('hudWpm').textContent = wpm;
+  $('hudAcc').textContent = acc + '%';
+  game._lastWpm = wpm;
+  game._lastAcc = acc;
+
+  if(game.timeLimit !== null){
+    const remain = Math.max(0, Math.ceil(game.timeLimit - elapsedSec));
+    $('hudTime').textContent = remain;
+    if(remain <= 0) endGame(true);
+  } else if(game.mode === 'survival'){
+    $('hudTime').textContent = Math.floor(elapsedSec) + 's';
+    if(elapsedSec >= 120) unlockAchievement('survive120');
+  }
+
+  $('comboTag').textContent = game.combo > 1 ? ('Combo x' + game.combo) : '';
+}
+
+function endGame(natural){
+  if(!game.running) return;
+  game.running = false;
+  $('hud').classList.add('hidden');
+  $('comboTag').classList.add('hidden');
+  $('typedDisplay').classList.add('hidden');
+  $('pauseBtn').classList.add('hidden');
+
+  store.coins += game.coinsEarned;
+  if(game.score > store.highScore){
+    store.highScore = game.score;
+  }
+  if(game._lastAcc === 100 && game.killCount > 0) unlockAchievement('accuracy100');
+  saveStore();
+
+  $('overTitle').textContent = natural ? "Time's Up" : "Game Over";
+  $('overScore').textContent = game.score;
+  $('overWpm').textContent = game._lastWpm || 0;
+  $('overAcc').textContent = (game._lastAcc!==undefined?game._lastAcc:100) + '%';
+  $('overCoins').textContent = game.coinsEarned;
+  $('overHighScore').textContent = 'High Score: ' + store.highScore;
+  showScreen('screenOver');
+}
+
+/* ---------- INPUT ---------- */
+hiddenInput.addEventListener('input', () => {
+  if(!game || !game.running || game.paused) { hiddenInput.value=''; return; }
+  const val = hiddenInput.value.toLowerCase().replace(/[^a-z]/g,'');
+  if(val.length > game.typed.length){
+    const added = val.slice(game.typed.length);
+    for(const ch of added){
+      game.totalTyped++;
+      const target = findTarget();
+      const idx = game.typed.length;
+      if(target && target.word[idx] === ch){
+        game.correctTyped++;
+        game.typed += ch;
+      } else {
+        // mistake: check if any enemy still matches after adding ch
+        const testTyped = game.typed + ch;
+        const matches = game.enemies.some(en => en.alive && en.word.startsWith(testTyped));
+        if(matches){
+          game.correctTyped++;
+          game.typed = testTyped;
+        } else {
+          game.combo = 0;
+        }
+      }
+    }
+  } else {
+    game.typed = val;
+  }
+
+  const target = findTarget();
+  if(target && target.word === game.typed){
+    destroyEnemy(target);
+    game.typed = '';
+  }
+  hiddenInput.value = game.typed;
+  $('typedDisplay').textContent = game.typed;
+});
+
+window.addEventListener('keydown', (e) => {
+  if(e.key === ' ' && game && game.running && document.activeElement === hiddenInput){
+    e.preventDefault();
+    togglePause();
+  }
+  if(e.key === 'Escape' && game && game.running){
+    togglePause();
+  }
+});
+
+function togglePause(){
+  if(!game || !game.running) return;
+  game.paused = !game.paused;
+  if(game.paused){
+    showScreen('screenPause');
+  } else {
+    showScreen('');
+    hiddenInput.focus();
+    requestAnimationFrame(loop);
+  }
+}
+
+/* ---------- BACKGROUND STARFIELD ---------- */
+let stars = [];
+function initStars(){
+  stars = [];
+  for(let i=0;i<90;i++){
+    stars.push({
+      x: Math.random()*bgCanvas.width,
+      y: Math.random()*bgCanvas.height,
+      r: Math.random()*1.6+0.4,
+      speed: Math.random()*30+10
+    });
+  }
+}
+function drawStars(dt){
+  bgCtx.clearRect(0,0,bgCanvas.width,bgCanvas.height);
+  bgCtx.fillStyle = getComputedStyle(document.body).getPropertyValue('--bg') || '#05070d';
+  bgCtx.fillRect(0,0,bgCanvas.width,bgCanvas.height);
+  const accent = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim() || '#4ad9ff';
+  bgCtx.fillStyle = accent;
+  stars.forEach(s => {
+    s.y += s.speed * dt;
+    if(s.y > bgCanvas.height) s.y = 0;
+    bgCtx.globalAlpha = 0.35 + Math.random()*0.15;
+    bgCtx.beginPath();
+    bgCtx.arc(s.x, s.y, s.r, 0, Math.PI*2);
+    bgCtx.fill();
+  });
+  bgCtx.globalAlpha = 1;
+}
+
+/* ---------- MAIN LOOP ---------- */
+function loop(now){
+  if(!game || !game.running || game.paused) return;
+  const dt = Math.min(0.05, (now - game.lastFrame)/1000);
+  game.lastFrame = now;
+
+  drawStars(dt);
+  gctx.clearRect(0,0,gameCanvas.width,gameCanvas.height);
+
+  // spawn logic
+  game.spawnTimer += dt*1000;
+  if(game.spawnTimer >= game.spawnInterval){
+    game.spawnTimer = 0;
+    spawnEnemy();
+  }
+
+  const slowActive = game.activeEffects.slow > Date.now();
+  const shieldActive = game.activeEffects.shield > Date.now();
+
+  // update enemies
+  for(const en of game.enemies){
+    if(!en.alive) continue;
+    en.y += en.speed * dt * (slowActive ? 0.5 : 1);
+    if(en.y > gameCanvas.height - 10){
+      missEnemy(en);
+    }
+  }
+  game.enemies = game.enemies.filter(en => en.alive && en.y < gameCanvas.height + 30);
+
+  // draw enemies
+  gctx.font = '18px Courier New';
+  gctx.textAlign = 'center';
+  const target = findTarget();
+  for(const en of game.enemies){
+    const isTarget = target === en;
+    gctx.fillStyle = en.isPower ? getCss('--gold') : (isTarget ? getCss('--accent') : getCss('--enemy'));
+    gctx.shadowColor = gctx.fillStyle;
+    gctx.shadowBlur = isTarget ? 14 : 4;
+    gctx.fillText(en.word, en.x, en.y);
+    if(isTarget && game.typed){
+      gctx.fillStyle = getCss('--good');
+      gctx.fillText(game.typed, en.x - (gctx.measureText(en.word).width - gctx.measureText(game.typed).width)/2, en.y);
+    }
+  }
+  gctx.shadowBlur = 0;
+
+  // cannon
+  const cx = gameCanvas.width/2, cy = gameCanvas.height-18;
+  gctx.fillStyle = shieldActive ? getCss('--good') : getCss('--accent');
+  gctx.beginPath();
+  gctx.moveTo(cx-16, cy+14);
+  gctx.lineTo(cx+16, cy+14);
+  gctx.lineTo(cx, cy-14);
+  gctx.closePath();
+  gctx.fill();
+
+  // lasers
+  game.lasers.forEach(l => l.life -= dt);
+  game.lasers = game.lasers.filter(l => l.life > 0);
+  gctx.strokeStyle = getCss('--laser');
+  gctx.lineWidth = 2;
+  game.lasers.forEach(l => {
+    gctx.globalAlpha = Math.max(0, l.life/0.12);
+    gctx.beginPath();
+    gctx.moveTo(l.x1, l.y1);
+    gctx.lineTo(l.x2, l.y2);
+    gctx.stroke();
+  });
+  gctx.globalAlpha = 1;
+
+  // particles
+  game.particles.forEach(p => {
+    p.x += p.vx*dt; p.y += p.vy*dt; p.life -= dt;
+  });
+  game.particles = game.particles.filter(p => p.life > 0);
+  game.particles.forEach(p => {
+    gctx.globalAlpha = Math.max(0, p.life/0.6);
+    gctx.fillStyle = p.color.startsWith('var') ? getCss(p.color.slice(4,-1)) : p.color;
+    gctx.beginPath();
+    gctx.arc(p.x, p.y, 2.5, 0, Math.PI*2);
+    gctx.fill();
+  });
+  gctx.globalAlpha = 1;
+
+  updateHudStats();
+
+  requestAnimationFrame(loop);
+}
+
+function getCss(varName){
+  return getComputedStyle(document.documentElement).getPropertyValue(varName).trim();
+}
+
+/* ---------- UI WIRING ---------- */
+function refreshMenu(){
+  $('menuHighScore').textContent = store.highScore;
+  $('menuCoins').textContent = store.coins;
+}
+
+$('btnPlay').addEventListener('click', () => showScreen('screenModes'));
+$('backFromModes').addEventListener('click', () => showScreen('screenMenu'));
+$('modeClassic').addEventListener('click', () => newGame('classic'));
+$('modeTime').addEventListener('click', () => newGame('time'));
+$('modeSurvival').addEventListener('click', () => newGame('survival'));
+
+$('btnShop').addEventListener('click', () => { renderShop(); showScreen('screenShop'); });
+$('backFromShop').addEventListener('click', () => { showScreen('screenMenu'); refreshMenu(); });
+
+$('btnAch').addEventListener('click', () => { renderAchievements(); showScreen('screenAch'); });
+$('backFromAch').addEventListener('click', () => showScreen('screenMenu'));
+
+$('btnSettings').addEventListener('click', () => {
+  $('setSound').value = store.settings.sound;
+  $('setTheme').value = store.settings.theme;
+  $('setDifficulty').value = store.settings.difficulty;
+  showScreen('screenSettings');
+});
+$('backFromSettings').addEventListener('click', () => showScreen('screenMenu'));
+$('setSound').addEventListener('change', e => { store.settings.sound = e.target.value; saveStore(); });
+$('setTheme').addEventListener('change', e => {
+  store.settings.theme = e.target.value;
+  document.documentElement.setAttribute('data-theme', e.target.value === 'neon' ? '' : e.target.value);
+  saveStore();
+});
+$('setDifficulty').addEventListener('change', e => { store.settings.difficulty = e.target.value; saveStore(); });
+
+$('pauseBtn').addEventListener('click', togglePause);
+$('resumeBtn').addEventListener('click', togglePause);
+$('quitBtn').addEventListener('click', () => {
+  if(game){ game.running = false; }
+  $('hud').classList.add('hidden');
+  $('comboTag').classList.add('hidden');
+  $('typedDisplay').classList.add('hidden');
+  $('pauseBtn').classList.add('hidden');
+  showScreen('screenMenu');
+  refreshMenu();
+});
+
+$('retryBtn').addEventListener('click', () => newGame(game.mode));
+$('menuBtn').addEventListener('click', () => { showScreen('screenMenu'); refreshMenu(); });
+
+function renderShop(){
+  $('shopCoins').textContent = store.coins;
+  const list = $('shopList');
+  list.innerHTML = '';
+  UPGRADE_DEFS.forEach(def => {
+    const lvl = store.upgrades[def.key] || 0;
+    const maxed = lvl >= def.max;
+    const cost = upgradeCost(def);
+    const row = document.createElement('div');
+    row.className = 'itemRow';
+    row.innerHTML = `
+      <div>
+        <div class="itemName">${def.name} (Lv ${lvl}/${def.max})</div>
+        <div class="itemDesc">${def.desc}</div>
+      </div>
+      <div style="text-align:right;">
+        <div class="itemPrice">${maxed ? 'MAXED' : cost + ' coins'}</div>
+      </div>
+    `;
+    const btn = document.createElement('button');
+    btn.textContent = maxed ? 'Maxed' : 'Buy';
+    btn.disabled = maxed || store.coins < cost;
+    btn.addEventListener('click', () => {
+      if(store.coins >= cost && !maxed){
+        store.coins -= cost;
+        store.upgrades[def.key] = lvl + 1;
+        saveStore();
+        sfx.coin();
+        renderShop();
+      }
+    });
+    row.appendChild(btn);
+    list.appendChild(row);
+  });
+}
+
+function renderAchievements(){
+  const list = $('achList');
+  list.innerHTML = '';
+  ACHIEVEMENTS.forEach(a => {
+    const unlocked = store.achievements.includes(a.id);
+    const row = document.createElement('div');
+    row.className = 'itemRow';
+    row.innerHTML = `
+      <div>
+        <div class="itemName ${unlocked?'achUnlocked':'achLocked'}">${unlocked?'✓ ':'🔒 '}${a.name}</div>
+        <div class="itemDesc">${a.desc}</div>
+      </div>
+    `;
+    list.appendChild(row);
+  });
+}
+
+/* ---------- INIT ---------- */
+function init(){
+  resizeCanvases();
+  initStars();
+  document.documentElement.setAttribute('data-theme', store.settings.theme === 'neon' ? '' : store.settings.theme);
+  refreshMenu();
+  // idle background animation on menu
+  function idleLoop(){
+    if(!game || !game.running){
+      drawStars(0.016);
+      requestAnimationFrame(idleLoop);
+    }
+  }
+  idleLoop();
+  $('app').addEventListener('click', () => hiddenInput.focus());
+}
+init();
+
+})();
+</script>
+</body>
+</html>
